@@ -1,0 +1,64 @@
+{
+  "name": "@syzygy-pqc/fips-acvp-harness",
+  "version": "1.0.0",
+  "description": "Apache-2.0 NIST FIPS 140-3 CMVP ACVP Known-Answer Test (KAT), Pairwise Consistency Test (PCT), and SP 800-90B Continuous Entropy Health (RCT/APT) Harness & CLI for FIPS 203 ML-KEM-1024, FIPS 204 ML-DSA-87, FIPS 205 SLH-DSA-SHAKE-256s, FIPS 180-4 SHA-512, FIPS 202 SHA3-512, and RFC 5869 HKDF-SHA-512 with ML-DSA-87 signed evidence bundles.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "author": "Syzygy Holdings B.V.",
+  "homepage": "https://github.com/arrowv14342492abdoul-ship-it/syzygy-fips-acvp-harness#readme",
+  "bugs": {
+    "url": "https://github.com/arrowv14342492abdoul-ship-it/syzygy-fips-acvp-harness/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/arrowv14342492abdoul-ship-it/syzygy-fips-acvp-harness.git"
+  },
+  "bin": {
+    "fips-acvp-harness": "bin/fips-acvp-harness.mjs"
+  },
+  "exports": {
+    ".": "./src/index.mjs"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "Dockerfile",
+    "LICENSE",
+    "README.md",
+    "SECURITY.md"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "keywords": [
+    "pqc",
+    "post-quantum",
+    "fips-140-3",
+    "cmvp",
+    "acvp",
+    "kat",
+    "pct",
+    "sp-800-90b",
+    "entropy",
+    "ml-kem-1024",
+    "ml-dsa-87",
+    "slh-dsa-shake-256s",
+    "fips-203",
+    "fips-204",
+    "fips-205",
+    "iso-19790",
+    "eucc",
+    "eu-cra"
+  ],
+  "scripts": {
+    "test": "node --test test/fipsAcvpHarness.test.mjs",
+    "selftest": "node bin/fips-acvp-harness.mjs selftest",
+    "entropy-check": "node bin/fips-acvp-harness.mjs entropy-check"
+  },
+  "dependencies": {
+    "@noble/post-quantum": "^0.8.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
