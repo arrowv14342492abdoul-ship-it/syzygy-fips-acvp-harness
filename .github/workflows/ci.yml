@@ -1,0 +1,30 @@
+name: CI — @syzygy-pqc/fips-acvp-harness (Independent FIPS ACVP & SP 800-90B Pre-Assessment Harness)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ['22', '24']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+      - run: npm ci --no-audit --no-fund || npm install --no-audit --no-fund
+      - run: npm test
+      - run: npm run selftest
+      - run: npm run entropy-check
+      # Publish provenance-ready check: npm publish --provenance --access public
