@@ -1,7 +1,7 @@
 {
   "name": "@syzygy-pqc/fips-acvp-harness",
-  "version": "1.0.0",
-  "description": "Apache-2.0 NIST FIPS 140-3 CMVP ACVP Known-Answer Test (KAT), Pairwise Consistency Test (PCT), and SP 800-90B Continuous Entropy Health (RCT/APT) Harness & CLI for FIPS 203 ML-KEM-1024, FIPS 204 ML-DSA-87, FIPS 205 SLH-DSA-SHAKE-256s, FIPS 180-4 SHA-512, FIPS 202 SHA3-512, and RFC 5869 HKDF-SHA-512 with ML-DSA-87 signed evidence bundles.",
+  "version": "1.1.0",
+  "description": "Independent Apache-2.0 pre-assessment cryptographic self-test harness & CLI executing official pinned NIST ACVP-Server FIPS 203 ML-KEM-1024 (incl. §7.2 modulus check), FIPS 204 ML-DSA-87 (context & pre-hash), FIPS 205 SLH-DSA-SHAKE-256s KAT/PCT vectors, FIPS 180-4/202, RFC 5869 HKDF-SHA-512, and SP 800-90B RCT/APT with pinned ML-DSA-87 attestation, SARIF 2.1.0, and CycloneDX 1.6 CBOM. Not a NIST CMVP/CAVP certificate.",
   "type": "module",
   "license": "Apache-2.0",
   "author": "Syzygy Holdings B.V.",
@@ -22,6 +22,8 @@
   "files": [
     "bin/",
     "src/",
+    "dist/",
+    "action.yml",
     "Dockerfile",
     "LICENSE",
     "README.md",
@@ -35,8 +37,8 @@
     "pqc",
     "post-quantum",
     "fips-140-3",
-    "cmvp",
-    "acvp",
+    "pre-assessment",
+    "acvp-vectors",
     "kat",
     "pct",
     "sp-800-90b",
@@ -47,6 +49,8 @@
     "fips-203",
     "fips-204",
     "fips-205",
+    "sarif",
+    "cyclonedx-cbom",
     "iso-19790",
     "eucc",
     "eu-cra"
@@ -60,6 +64,7 @@
     "@noble/post-quantum": "^0.8.0"
   },
   "publishConfig": {
-    "access": "public"
+    "access": "public",
+    "provenance": true
   }
 }

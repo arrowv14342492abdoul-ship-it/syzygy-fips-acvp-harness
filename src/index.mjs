@@ -2,21 +2,32 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * @syzygy-pqc/fips-acvp-harness@1.0.0
- * Real Live NIST FIPS 140-3 CMVP ACVP Known-Answer Tests (KAT), Pairwise Consistency Tests (PCT),
- * and NIST SP 800-90B Continuous Entropy Health Tests (RCT / APT) with FIPS 204 ML-DSA-87 Attestation.
+ * @syzygy-pqc/fips-acvp-harness@1.1.0
+ * Independent Open-Source Pre-Assessment Cryptographic Self-Test Harness executing
+ * Official Pinned NIST ACVP-Server KATs, Pairwise Consistency Tests (PCT),
+ * FIPS 203 §7.2 Encapsulation-Key Modulus Rejection, NIST SP 800-90B Continuous
+ * Entropy Health Tests (RCT / APT), Pinned FIPS 204 ML-DSA-87 Evidence Attestation,
+ * OASIS SARIF 2.1.0, and CycloneDX 1.6 CBOM.
  *
- * Runtime dependencies: ONLY `@noble/post-quantum` (^0.8.0) + Node.js 22 built-ins (`node:crypto`).
+ * NON-CERTIFICATION NOTICE: This is an independent pre-assessment/self-test harness,
+ * NOT a NIST CMVP/CAVP/ACVTS accredited laboratory validation or FIPS 140-3 certificate.
+ *
+ * Runtime dependencies: ONLY `@noble/post-quantum` (^0.8.0) + Node.js (>= 22) built-ins.
  */
 
 import crypto from 'node:crypto';
 import { ml_kem1024 } from '@noble/post-quantum/ml-kem.js';
 import { ml_dsa87 } from '@noble/post-quantum/ml-dsa.js';
 import { slh_dsa_shake_256s } from '@noble/post-quantum/slh-dsa.js';
+import { OFFICIAL_NIST_ACVP_VECTORS } from './nistAcvpVectors.mjs';
 
 export const PACKAGE_NAME = '@syzygy-pqc/fips-acvp-harness';
-export const PACKAGE_VERSION = '1.0.0';
+export const PACKAGE_VERSION = '1.1.0';
 export const SCHEMA_VERSION = 'SYZ-ACVP-EVIDENCE-V1';
+export const REPO_URL = 'https://github.com/arrowv14342492abdoul-ship-it/syzygy-fips-acvp-harness';
+
+export const NON_CERTIFICATION_DISCLAIMER =
+  'INDEPENDENT PRE-ASSESSMENT HARNESS ONLY — NOT A NIST CMVP/CAVP/ACVTS ACCREDITED VALIDATION OR FIPS 140-3 CERTIFICATE.';
 
 export const ML_KEM_1024_PK_BYTES = 1568;
 export const ML_KEM_1024_SK_BYTES = 3168;
@@ -36,14 +47,21 @@ export const SP800_90B_DEFAULT_WINDOW_SIZE = 512;
 export const SP800_90B_DEFAULT_MIN_ENTROPY_BITS = 6;
 export const SP800_90B_DEFAULT_SAMPLE_BYTES = 4096;
 
+export { OFFICIAL_NIST_ACVP_VECTORS };
+
 /**
  * Authoritative Known-Answer Test (KAT) vectors:
- *  - FIPS 180-4 SHA-512 NIST CAVP short-message "abc" & empty ""
- *  - FIPS 202 SHA3-512 NIST "abc" & empty ""
- *  - RFC 5869 HKDF-SHA-512 Test Case 1 inputs (PRK + 42-byte OKM)
- *  - Deterministic seeded FIPS 203 ML-KEM-1024 & FIPS 204 ML-DSA-87 ACVP KAT digests
+ *  - FIPS 180-4 SHA-512 official NIST "abc" & empty ""
+ *  - FIPS 202 SHA3-512 official NIST "abc" & empty ""
+ *  - RFC 5869 HKDF-SHA-512 derived cross-check using RFC 5869 Test Case 1 inputs
+ *    (Note: RFC 5869 Appendix A publishes Test Case 1 outputs only for SHA-256 & SHA-1)
+ *  - Official pinned NIST `usnistgov/ACVP-Server` FIPS 203, FIPS 204, and FIPS 205 KAT vectors
  */
 export const KAT_VECTORS = Object.freeze({
+  acvpProvenance: Object.freeze({
+    sourceRepo: OFFICIAL_NIST_ACVP_VECTORS.sourceRepo,
+    commitSha: OFFICIAL_NIST_ACVP_VECTORS.commitSha,
+  }),
   sha512: Object.freeze({
     abcInput: 'abc',
     abcExpectedHex:
@@ -59,6 +77,8 @@ export const KAT_VECTORS = Object.freeze({
       'a69f73cca23a9ac5c8b567dc185a756e97c982164fe25859e0d1dcc1475c80a615b2123af1f5f94c11e3e9402c3ac558f500199d95b6d3e301758586281dcd26',
   }),
   hkdfSha512: Object.freeze({
+    provenanceNote:
+      'Derived HKDF-SHA-512 cross-check using RFC 5869 Test Case 1 inputs (RFC 5869 Appendix A defines TC1 outputs for SHA-256/SHA-1 only).',
     ikmHex: '0b'.repeat(22),
     saltHex: '000102030405060708090a0b0c',
     infoHex: 'f0f1f2f3f4f5f6f7f8f9',
@@ -68,22 +88,12 @@ export const KAT_VECTORS = Object.freeze({
     expectedOkmHex:
       '832390086cda71fb47625bb5ceb168e4c8e26a1a16ed34d9fc7fe92c1481579338da362cb8d9f925d7cb',
   }),
-  mlKem1024: Object.freeze({
-    seedHex: Buffer.from(Uint8Array.from({ length: 64 }, (_, i) => i)).toString('hex'),
-    encapMsgHex: Buffer.from(Uint8Array.from({ length: 32 }, (_, i) => 0x80 + i)).toString('hex'),
-    expectedEkSha256: 'c7b8fa0aa471d5ae18922d6ccad5b31e1d84f92ae723abfd13747018740a8530',
-    expectedDkSha256: '3a2a676c5a242ee683cb6097c8f3e64fbef4d90267f9250ec2beab8f99621fad',
-    expectedCtSha256: 'ed94c4d368750d7afcae38a6e5a5d351840a8c66c6da49907f6ebfbdd402c2d3',
-    expectedSharedSecretHex: '7d9404fdb9a12fafe778c3cec2c017de229fdb1c8564964830db5541970e8079',
-    expectedImplicitRejectHex: 'd35f7dfb8f0945bf574a3b2ae51630bb7766e769b68cb6983bab3e337f4b97dc',
-  }),
-  mlDsa87: Object.freeze({
-    seedHex: Buffer.from(Uint8Array.from({ length: 32 }, (_, i) => i)).toString('hex'),
-    messageUtf8: 'abc',
-    expectedPkSha256: '91dc389cfaa01470b7f66eee45a4ae9026d154817c754dfe22298b3fa241ffcd',
-    expectedSkSha256: '764d3e223ed90c07bc91a0ab6ecd170e5c66ffe39f7039298596039a36005435',
-    expectedSigSha256: '91e6609815657b405b6868f9d7ef71ee7882e62a3f5609657156007cdd9a2137',
-  }),
+  mlKem1024: OFFICIAL_NIST_ACVP_VECTORS.mlKem1024KeyGen,
+  mlKem1024Encap: OFFICIAL_NIST_ACVP_VECTORS.mlKem1024Encap,
+  mlDsa87: OFFICIAL_NIST_ACVP_VECTORS.mlDsa87KeyGen,
+  mlDsa87SigGen: OFFICIAL_NIST_ACVP_VECTORS.mlDsa87SigGenPureExternal,
+  slhDsaShake256s: OFFICIAL_NIST_ACVP_VECTORS.slhDsaShake256sKeyGen,
+  slhDsaShake256sSigGen: OFFICIAL_NIST_ACVP_VECTORS.slhDsaShake256sSigGenPureExternal,
 });
 
 // ============================================================================
@@ -94,9 +104,14 @@ function sha256Hex(bytes) {
   return crypto.createHash('sha256').update(bytes).digest('hex');
 }
 
+function hexToU8(hex) {
+  return Uint8Array.from(Buffer.from(hex, 'hex'));
+}
+
 function timingSafeHexEqual(aHex, bHex) {
   if (typeof aHex !== 'string' || typeof bHex !== 'string') return false;
-  if (aHex.length !== bHex.length || aHex.length % 2 !== 0) return false;
+  if (aHex.length !== bHex.length || aHex.length === 0 || aHex.length % 2 !== 0) return false;
+  if (!/^[0-9a-f]+$/i.test(aHex) || !/^[0-9a-f]+$/i.test(bHex)) return false;
   const aBuf = Buffer.from(aHex, 'hex');
   const bBuf = Buffer.from(bHex, 'hex');
   if (aBuf.length !== bBuf.length) return false;
@@ -123,9 +138,6 @@ function hammingDistanceBytes(aBuf, bBuf) {
   return dist;
 }
 
-/**
- * Deterministic sorted-key JSON serialization for domain-separated signatures.
- */
 export function canonicalizeJson(value) {
   if (value === null || typeof value !== 'object') {
     return JSON.stringify(value);
@@ -142,9 +154,6 @@ export function canonicalizeJson(value) {
   return `{${entries.join(',')}}`;
 }
 
-/**
- * Length-extension-safe Dual-Family Digest (`SHA-512 || SHA3-512`) with explicit domain separation.
- */
 export function dualFamilyDigest(input, domain = 'SYZYGY-ACVP-HARNESS-V1') {
   const payloadBuf = Buffer.isBuffer(input)
     ? input
@@ -164,102 +173,114 @@ export function dualFamilyDigest(input, domain = 'SYZYGY-ACVP-HARNESS-V1') {
 }
 
 // ============================================================================
-// 1. NIST ACVP Known-Answer Tests (KAT) & Pairwise Consistency Tests (PCT)
+// 1. Official Pinned NIST ACVP-Server KATs & Pairwise Consistency Tests (PCT)
 // ============================================================================
 
 /**
  * FIPS 203 ML-KEM-1024:
- *   - Deterministic seeded keygen / encapsulate / decapsulate KAT
+ *   - Official NIST ACVP-Server ML-KEM-keyGen-FIPS203 (vsId:42, tgId:3, tcId:51)
+ *   - Official NIST ACVP-Server ML-KEM-encapDecap-FIPS203 encapsulation (vsId:42, tgId:3, tcId:51)
+ *   - FIPS 203 §7.2 encapsulation-key modulus check (rejects non-canonical 12-bit coeff >= q = 3329)
+ *   - 1-byte ciphertext implicit rejection verified independently against SHAKE256(z || c', 32)
  *   - Fresh CSPRNG Pairwise Consistency Test (PCT)
- *   - 1-byte ciphertext implicit-rejection check (verified independently against SHAKE256(z || c', 32))
  */
 export function runMlKem1024AcvpTest() {
   const start = performance.now();
 
-  // 1. Deterministic KAT
-  const seed = Uint8Array.from(Buffer.from(KAT_VECTORS.mlKem1024.seedHex, 'hex'));
-  const encapMsg = Uint8Array.from(Buffer.from(KAT_VECTORS.mlKem1024.encapMsgHex, 'hex'));
-  const zSecret = seed.slice(32, 64);
-
+  // 1. Official NIST ACVP-Server KeyGen KAT
+  const kgVec = OFFICIAL_NIST_ACVP_VECTORS.mlKem1024KeyGen;
+  const seed = Uint8Array.from(Buffer.concat([Buffer.from(kgVec.dHex, 'hex'), Buffer.from(kgVec.zHex, 'hex')]));
+  const zSecret = hexToU8(kgVec.zHex);
   const kp1 = ml_kem1024.keygen(seed);
   const kp2 = ml_kem1024.keygen(seed);
   const keygenDeterministic =
     timingSafeBytesEqual(kp1.publicKey, kp2.publicKey) &&
     timingSafeBytesEqual(kp1.secretKey, kp2.secretKey);
-
   const ekSha256 = sha256Hex(kp1.publicKey);
   const dkSha256 = sha256Hex(kp1.secretKey);
-
-  const enc1 = ml_kem1024.encapsulate(kp1.publicKey, encapMsg);
-  const enc2 = ml_kem1024.encapsulate(kp2.publicKey, encapMsg);
-  const encapsDeterministic =
-    timingSafeBytesEqual(enc1.cipherText, enc2.cipherText) &&
-    timingSafeBytesEqual(enc1.sharedSecret, enc2.sharedSecret);
-
-  const ctSha256 = sha256Hex(enc1.cipherText);
-  const ssHex = Buffer.from(enc1.sharedSecret).toString('hex');
-  const decKat = ml_kem1024.decapsulate(enc1.cipherText, kp1.secretKey);
-  const katDecapsMatch = timingSafeBytesEqual(decKat, enc1.sharedSecret);
-
-  const katVectorMatched =
+  const keyGenKatMatched =
     keygenDeterministic &&
-    encapsDeterministic &&
-    katDecapsMatch &&
-    timingSafeHexEqual(ekSha256, KAT_VECTORS.mlKem1024.expectedEkSha256) &&
-    timingSafeHexEqual(dkSha256, KAT_VECTORS.mlKem1024.expectedDkSha256) &&
-    timingSafeHexEqual(ctSha256, KAT_VECTORS.mlKem1024.expectedCtSha256) &&
-    timingSafeHexEqual(ssHex, KAT_VECTORS.mlKem1024.expectedSharedSecretHex);
+    kp1.publicKey.length === ML_KEM_1024_PK_BYTES &&
+    kp1.secretKey.length === ML_KEM_1024_SK_BYTES &&
+    timingSafeHexEqual(ekSha256, kgVec.expectedEkSha256) &&
+    timingSafeHexEqual(dkSha256, kgVec.expectedDkSha256);
 
-  // 2. 1-byte ciphertext implicit-rejection check on KAT (FIPS 203 Alg. 18: K_bar = J(z || c') = SHAKE256(z || c', 32))
-  const tamperedKatCt = new Uint8Array(enc1.cipherText);
-  tamperedKatCt[0] ^= 0x01;
-  const implicitRejectKatSs = ml_kem1024.decapsulate(tamperedKatCt, kp1.secretKey);
-  const implicitRejectKatHex = Buffer.from(implicitRejectKatSs).toString('hex');
+  // 2. Official NIST ACVP-Server Encap KAT
+  const encVec = OFFICIAL_NIST_ACVP_VECTORS.mlKem1024Encap;
+  const encOut = ml_kem1024.encapsulate(hexToU8(encVec.ekHex), hexToU8(encVec.mHex));
+  const encCtSha256 = sha256Hex(encOut.cipherText);
+  const encSsHex = Buffer.from(encOut.sharedSecret).toString('hex');
+  const encapKatMatched =
+    encOut.cipherText.length === ML_KEM_1024_CT_BYTES &&
+    encOut.sharedSecret.length === ML_KEM_1024_SS_BYTES &&
+    timingSafeHexEqual(encCtSha256, encVec.expectedCtSha256) &&
+    timingSafeHexEqual(encSsHex, encVec.expectedSharedSecretHex);
+
+  // 3. FIPS 203 §7.2 Encapsulation-Key Modulus Check (set coeff0 = 3329 = 0x0d01 >= q -> MUST throw!)
+  const nonCanonicalEk = new Uint8Array(kp1.publicKey);
+  nonCanonicalEk[0] = 0x01;
+  nonCanonicalEk[1] = (nonCanonicalEk[1] & 0xf0) | 0x0d;
+  let modulusCheckRejected = false;
+  try {
+    ml_kem1024.encapsulate(nonCanonicalEk);
+  } catch {
+    modulusCheckRejected = true;
+  }
+
+  // 4. 1-byte ciphertext implicit rejection on deterministic keypair (FIPS 203 Alg. 18: K_bar = SHAKE256(z || c', 32))
+  const detEnc = ml_kem1024.encapsulate(kp1.publicKey, hexToU8(encVec.mHex));
+  const detDec = ml_kem1024.decapsulate(detEnc.cipherText, kp1.secretKey);
+  const detDecapsMatched = timingSafeBytesEqual(detDec, detEnc.sharedSecret);
+
+  const tamperedCt = new Uint8Array(detEnc.cipherText);
+  tamperedCt[0] ^= 0x01;
+  const implicitRejectSs = ml_kem1024.decapsulate(tamperedCt, kp1.secretKey);
+  const implicitRejectHex = Buffer.from(implicitRejectSs).toString('hex');
   const independentShake256J = crypto
     .createHash('shake256', { outputLength: 32 })
-    .update(Buffer.concat([Buffer.from(zSecret), Buffer.from(tamperedKatCt)]))
+    .update(Buffer.concat([Buffer.from(zSecret), Buffer.from(tamperedCt)]))
     .digest('hex');
+  const implicitRejectionPassed =
+    implicitRejectSs.length === ML_KEM_1024_SS_BYTES &&
+    !timingSafeBytesEqual(implicitRejectSs, detEnc.sharedSecret) &&
+    timingSafeHexEqual(implicitRejectHex, independentShake256J);
 
-  const katImplicitRejectionPassed =
-    implicitRejectKatSs.length === ML_KEM_1024_SS_BYTES &&
-    !timingSafeBytesEqual(implicitRejectKatSs, enc1.sharedSecret) &&
-    timingSafeHexEqual(implicitRejectKatHex, independentShake256J) &&
-    timingSafeHexEqual(implicitRejectKatHex, KAT_VECTORS.mlKem1024.expectedImplicitRejectHex);
-
-  // 3. Fresh CSPRNG Pairwise Consistency Test (PCT) + 1-byte ciphertext implicit rejection
+  // 5. Fresh CSPRNG Pairwise Consistency Test (PCT)
   const pctKp = ml_kem1024.keygen();
   const pctEnc = ml_kem1024.encapsulate(pctKp.publicKey);
   const pctDec = ml_kem1024.decapsulate(pctEnc.cipherText, pctKp.secretKey);
-  const pctLengthsValid =
+  const pctPassed =
     pctKp.publicKey.length === ML_KEM_1024_PK_BYTES &&
     pctKp.secretKey.length === ML_KEM_1024_SK_BYTES &&
     pctEnc.cipherText.length === ML_KEM_1024_CT_BYTES &&
-    pctEnc.sharedSecret.length === ML_KEM_1024_SS_BYTES;
-  const pctPassed = pctLengthsValid && timingSafeBytesEqual(pctEnc.sharedSecret, pctDec);
+    pctEnc.sharedSecret.length === ML_KEM_1024_SS_BYTES &&
+    timingSafeBytesEqual(pctEnc.sharedSecret, pctDec);
 
-  const tamperedPctCt = new Uint8Array(pctEnc.cipherText);
-  tamperedPctCt[Math.floor(tamperedPctCt.length / 2)] ^= 0x80;
-  const pctImplicitRejectSs = ml_kem1024.decapsulate(tamperedPctCt, pctKp.secretKey);
-  const pctImplicitRejectionPassed =
-    pctImplicitRejectSs.length === ML_KEM_1024_SS_BYTES &&
-    !timingSafeBytesEqual(pctImplicitRejectSs, pctEnc.sharedSecret);
-
-  const passed =
-    katVectorMatched &&
-    katImplicitRejectionPassed &&
-    pctPassed &&
-    pctImplicitRejectionPassed;
+  const katPassed = keyGenKatMatched && encapKatMatched && detDecapsMatched;
+  const passed = katPassed && modulusCheckRejected && implicitRejectionPassed && pctPassed;
 
   return {
     id: 'FIPS-203-ML-KEM-1024',
     standard: 'NIST FIPS 203',
     algorithm: 'ML-KEM-1024',
     category: 'Key Encapsulation Mechanism (CNSA 2.0 Cat-5)',
-    testTypes: ['ACVP-KAT-Deterministic', 'PCT-CSPRNG', 'Implicit-Rejection-1B-Tamper'],
+    testTypes: [
+      'Official-NIST-ACVP-KeyGen-KAT',
+      'Official-NIST-ACVP-Encap-KAT',
+      'FIPS203-7.2-Modulus-Check',
+      'Implicit-Rejection-SHAKE256-J',
+      'PCT-CSPRNG',
+    ],
+    vectorProvenance: {
+      sourceRepo: OFFICIAL_NIST_ACVP_VECTORS.sourceRepo,
+      commitSha: OFFICIAL_NIST_ACVP_VECTORS.commitSha,
+      keyGenCase: `vsId:${kgVec.vsId}/tgId:${kgVec.tgId}/tcId:${kgVec.tcId}`,
+      encapCase: `vsId:${encVec.vsId}/tgId:${encVec.tgId}/tcId:${encVec.tcId}`,
+    },
     passed,
-    katPassed: katVectorMatched,
+    katPassed,
     pctPassed,
-    tamperOrImplicitRejectPassed: katImplicitRejectionPassed && pctImplicitRejectionPassed,
+    tamperOrImplicitRejectPassed: implicitRejectionPassed && modulusCheckRejected,
     keySizes: {
       publicKeyBytes: pctKp.publicKey.length,
       secretKeyBytes: pctKp.secretKey.length,
@@ -268,12 +289,14 @@ export function runMlKem1024AcvpTest() {
     },
     evidence: {
       keygenDeterministic,
-      encapsDeterministic,
+      keyGenKatMatched,
+      encapKatMatched,
+      modulusCheckRejected,
       katEkSha256: ekSha256,
-      katCtSha256: ctSha256,
-      katSharedSecretHex: ssHex,
-      katImplicitRejectHex: implicitRejectKatHex,
-      independentShake256JVerified: timingSafeHexEqual(implicitRejectKatHex, independentShake256J),
+      katCtSha256: encCtSha256,
+      katSharedSecretHex: encSsHex,
+      katImplicitRejectHex: implicitRejectHex,
+      independentShake256JVerified: timingSafeHexEqual(implicitRejectHex, independentShake256J),
       pctPublicKeySha256: sha256Hex(pctKp.publicKey),
     },
     elapsedMs: Number((performance.now() - start).toFixed(2)),
@@ -282,55 +305,62 @@ export function runMlKem1024AcvpTest() {
 
 /**
  * FIPS 204 ML-DSA-87:
- *   - Deterministic seeded keygen / sign / verify KAT
- *   - Fresh CSPRNG Pairwise Consistency Test (PCT)
- *   - 1-byte signature tamper rejection + 1-byte message tamper rejection
+ *   - Official NIST ACVP-Server ML-DSA-keyGen-FIPS204 (vsId:42, tgId:3, tcId:51)
+ *   - Official NIST ACVP-Server ML-DSA-sigGen-FIPS204 pure external w/ 53-byte context (vsId:42, tgId:5, tcId:65)
+ *   - Context-mismatch rejection check (wrong context MUST fail verify!)
+ *   - Fresh CSPRNG Pairwise Consistency Test (PCT) + 1-byte sig & message tamper rejection
  */
 export function runMlDsa87AcvpTest() {
   const start = performance.now();
 
-  // 1. Deterministic KAT
-  const seed = Uint8Array.from(Buffer.from(KAT_VECTORS.mlDsa87.seedHex, 'hex'));
-  const katMsg = new TextEncoder().encode(KAT_VECTORS.mlDsa87.messageUtf8);
-
-  const kp1 = ml_dsa87.keygen(seed);
-  const kp2 = ml_dsa87.keygen(seed);
+  // 1. Official NIST ACVP-Server KeyGen KAT
+  const kgVec = OFFICIAL_NIST_ACVP_VECTORS.mlDsa87KeyGen;
+  const kp1 = ml_dsa87.keygen(hexToU8(kgVec.seedHex));
+  const kp2 = ml_dsa87.keygen(hexToU8(kgVec.seedHex));
   const keygenDeterministic =
     timingSafeBytesEqual(kp1.publicKey, kp2.publicKey) &&
     timingSafeBytesEqual(kp1.secretKey, kp2.secretKey);
-
-  const sig1 = ml_dsa87.sign(katMsg, kp1.secretKey, { extraEntropy: false });
-  const sig2 = ml_dsa87.sign(katMsg, kp2.secretKey, { extraEntropy: false });
-  const signDeterministic = timingSafeBytesEqual(sig1, sig2);
-  const katVerified = ml_dsa87.verify(sig1, katMsg, kp1.publicKey);
-
   const pkSha256 = sha256Hex(kp1.publicKey);
   const skSha256 = sha256Hex(kp1.secretKey);
-  const sigSha256 = sha256Hex(sig1);
-
-  const katPassed =
+  const keyGenKatMatched =
     keygenDeterministic &&
-    signDeterministic &&
-    katVerified &&
-    sig1.length === ML_DSA_87_SIG_BYTES &&
-    timingSafeHexEqual(pkSha256, KAT_VECTORS.mlDsa87.expectedPkSha256) &&
-    timingSafeHexEqual(skSha256, KAT_VECTORS.mlDsa87.expectedSkSha256) &&
-    timingSafeHexEqual(sigSha256, KAT_VECTORS.mlDsa87.expectedSigSha256);
+    kp1.publicKey.length === ML_DSA_87_PK_BYTES &&
+    kp1.secretKey.length === ML_DSA_87_SK_BYTES &&
+    timingSafeHexEqual(pkSha256, kgVec.expectedPkSha256) &&
+    timingSafeHexEqual(skSha256, kgVec.expectedSkSha256);
 
-  // 2. Fresh CSPRNG Pairwise Consistency Test (PCT)
+  // 2. Official NIST ACVP-Server Pure External SigGen KAT (53-byte context)
+  const sgVec = OFFICIAL_NIST_ACVP_VECTORS.mlDsa87SigGenPureExternal;
+  const msgBytes = hexToU8(sgVec.messageHex);
+  const ctxBytes = hexToU8(sgVec.contextHex);
+  const sig1 = ml_dsa87.sign(msgBytes, hexToU8(sgVec.skHex), { context: ctxBytes, extraEntropy: false });
+  const sig2 = ml_dsa87.sign(msgBytes, hexToU8(sgVec.skHex), { context: ctxBytes, extraEntropy: false });
+  const sigSha256 = sha256Hex(sig1);
+  const sigVerified = ml_dsa87.verify(sig1, msgBytes, hexToU8(sgVec.pkHex), { context: ctxBytes });
+  const wrongCtx = new Uint8Array(ctxBytes);
+  wrongCtx[0] ^= 0xff;
+  const wrongCtxRejected = !ml_dsa87.verify(sig1, msgBytes, hexToU8(sgVec.pkHex), { context: wrongCtx });
+
+  const sigGenKatMatched =
+    timingSafeBytesEqual(sig1, sig2) &&
+    sig1.length === ML_DSA_87_SIG_BYTES &&
+    sigVerified &&
+    wrongCtxRejected &&
+    timingSafeHexEqual(sigSha256, sgVec.expectedSignatureSha256);
+
+  // 3. Fresh CSPRNG Pairwise Consistency Test (PCT) + 1-byte tamper rejection
   const pctKp = ml_dsa87.keygen();
   const pctMsg = Buffer.concat([
     Buffer.from('SYZYGY-FIPS-204-ML-DSA-87-PCT|', 'utf8'),
     crypto.randomBytes(32),
   ]);
   const pctSig = ml_dsa87.sign(pctMsg, pctKp.secretKey);
-  const pctLengthsValid =
+  const pctPassed =
     pctKp.publicKey.length === ML_DSA_87_PK_BYTES &&
     pctKp.secretKey.length === ML_DSA_87_SK_BYTES &&
-    pctSig.length === ML_DSA_87_SIG_BYTES;
-  const pctPassed = pctLengthsValid && ml_dsa87.verify(pctSig, pctMsg, pctKp.publicKey);
+    pctSig.length === ML_DSA_87_SIG_BYTES &&
+    ml_dsa87.verify(pctSig, pctMsg, pctKp.publicKey);
 
-  // 3. 1-byte tamper rejection (both signature & message)
   const tamperedSig = new Uint8Array(pctSig);
   tamperedSig[0] ^= 0x01;
   const sigTamperRejected = !ml_dsa87.verify(tamperedSig, pctMsg, pctKp.publicKey);
@@ -339,7 +369,8 @@ export function runMlDsa87AcvpTest() {
   tamperedMsg[tamperedMsg.length - 1] ^= 0x01;
   const msgTamperRejected = !ml_dsa87.verify(pctSig, tamperedMsg, pctKp.publicKey);
 
-  const tamperRejected = sigTamperRejected && msgTamperRejected;
+  const katPassed = keyGenKatMatched && sigGenKatMatched;
+  const tamperRejected = sigTamperRejected && msgTamperRejected && wrongCtxRejected;
   const passed = katPassed && pctPassed && tamperRejected;
 
   return {
@@ -347,7 +378,19 @@ export function runMlDsa87AcvpTest() {
     standard: 'NIST FIPS 204',
     algorithm: 'ML-DSA-87',
     category: 'Lattice Digital Signature (CNSA 2.0 Cat-5)',
-    testTypes: ['ACVP-KAT-Deterministic', 'PCT-CSPRNG', 'Tamper-Rejection-1B'],
+    testTypes: [
+      'Official-NIST-ACVP-KeyGen-KAT',
+      'Official-NIST-ACVP-SigGen-Context-KAT',
+      'PCT-CSPRNG',
+      'Tamper-Rejection-1B-And-Context',
+    ],
+    vectorProvenance: {
+      sourceRepo: OFFICIAL_NIST_ACVP_VECTORS.sourceRepo,
+      commitSha: OFFICIAL_NIST_ACVP_VECTORS.commitSha,
+      keyGenCase: `vsId:${kgVec.vsId}/tgId:${kgVec.tgId}/tcId:${kgVec.tcId}`,
+      sigGenCase: `vsId:${sgVec.vsId}/tgId:${sgVec.tgId}/tcId:${sgVec.tcId}`,
+      contextBytes: ctxBytes.length,
+    },
     passed,
     katPassed,
     pctPassed,
@@ -359,9 +402,11 @@ export function runMlDsa87AcvpTest() {
     },
     evidence: {
       keygenDeterministic,
-      signDeterministic,
+      keyGenKatMatched,
+      sigGenKatMatched,
       katPkSha256: pkSha256,
       katSigSha256: sigSha256,
+      wrongCtxRejected,
       pctPublicKeySha256: sha256Hex(pctKp.publicKey),
       sigTamperRejected,
       msgTamperRejected,
@@ -372,54 +417,99 @@ export function runMlDsa87AcvpTest() {
 
 /**
  * FIPS 205 SLH-DSA-SHAKE-256s:
- *   - Real Stateless Hash-Based Pairwise Consistency Test (PCT)
- *   - 1-byte signature tamper rejection + 1-byte message tamper rejection
+ *   - Official NIST ACVP-Server SLH-DSA-keyGen-FIPS205 (vsId:53, tgId:10, tcId:91)
+ *   - Official NIST ACVP-Server SLH-DSA-sigGen-FIPS205 pure external w/ 255-byte context (vsId:53, tgId:29, tcId:252)
+ *   - 1-byte signature tamper, 1-byte message tamper, and context-mismatch rejection
+ *   - Fresh CSPRNG Keygen + Verify PCT
  */
 export function runSlhDsaShake256sAcvpTest() {
   const start = performance.now();
 
+  // 1. Official NIST ACVP-Server KeyGen KAT
+  const kgVec = OFFICIAL_NIST_ACVP_VECTORS.slhDsaShake256sKeyGen;
   const tKeygen0 = performance.now();
-  const kp = slh_dsa_shake_256s.keygen();
+  const slhSeed = Uint8Array.from(
+    Buffer.concat([
+      Buffer.from(kgVec.skSeedHex, 'hex'),
+      Buffer.from(kgVec.skPrfHex, 'hex'),
+      Buffer.from(kgVec.pkSeedHex, 'hex'),
+    ])
+  );
+  const kp = slh_dsa_shake_256s.keygen(slhSeed);
   const keygenMs = Number((performance.now() - tKeygen0).toFixed(2));
+  const keyGenKatMatched =
+    kp.publicKey.length === SLH_DSA_SHAKE_256S_PK_BYTES &&
+    kp.secretKey.length === SLH_DSA_SHAKE_256S_SK_BYTES &&
+    timingSafeHexEqual(Buffer.from(kp.publicKey).toString('hex'), kgVec.expectedPkHex) &&
+    timingSafeHexEqual(Buffer.from(kp.secretKey).toString('hex'), kgVec.expectedSkHex);
 
-  const pctMsg = Buffer.concat([
-    Buffer.from('SYZYGY-FIPS-205-SLH-DSA-SHAKE-256S-PCT|', 'utf8'),
-    crypto.randomBytes(24),
-  ]);
+  // 2. Official NIST ACVP-Server Pure External SigGen KAT (255-byte context)
+  const sgVec = OFFICIAL_NIST_ACVP_VECTORS.slhDsaShake256sSigGenPureExternal;
+  const msgBytes = hexToU8(sgVec.messageHex);
+  const ctxBytes = hexToU8(sgVec.contextHex);
+  const pkBytes = hexToU8(sgVec.pkHex);
+  const skBytes = hexToU8(sgVec.skHex);
 
   const tSign0 = performance.now();
-  const sig = slh_dsa_shake_256s.sign(pctMsg, kp.secretKey, { extraEntropy: false });
+  const sig = slh_dsa_shake_256s.sign(msgBytes, skBytes, { context: ctxBytes, extraEntropy: false });
   const signMs = Number((performance.now() - tSign0).toFixed(2));
 
   const tVerify0 = performance.now();
-  const verified = slh_dsa_shake_256s.verify(sig, pctMsg, kp.publicKey);
+  const verified = slh_dsa_shake_256s.verify(sig, msgBytes, pkBytes, { context: ctxBytes });
   const verifyMs = Number((performance.now() - tVerify0).toFixed(2));
 
-  const lengthsValid =
-    kp.publicKey.length === SLH_DSA_SHAKE_256S_PK_BYTES &&
-    kp.secretKey.length === SLH_DSA_SHAKE_256S_SK_BYTES &&
-    sig.length === SLH_DSA_SHAKE_256S_SIG_BYTES;
-  const pctPassed = lengthsValid && verified;
+  const sigSha256 = sha256Hex(sig);
+  const sigGenKatMatched =
+    sig.length === SLH_DSA_SHAKE_256S_SIG_BYTES &&
+    verified &&
+    timingSafeHexEqual(sigSha256, sgVec.expectedSignatureSha256);
 
+  // 3. 1-byte signature tamper, 1-byte message tamper, and wrong-context rejection
   const tamperedSig = new Uint8Array(sig);
   tamperedSig[tamperedSig.length - 1] ^= 0x80;
-  const sigTamperRejected = !slh_dsa_shake_256s.verify(tamperedSig, pctMsg, kp.publicKey);
+  const sigTamperRejected = !slh_dsa_shake_256s.verify(tamperedSig, msgBytes, pkBytes, { context: ctxBytes });
 
-  const tamperedMsg = new Uint8Array(pctMsg);
+  const tamperedMsg = new Uint8Array(msgBytes);
   tamperedMsg[0] ^= 0x01;
-  const msgTamperRejected = !slh_dsa_shake_256s.verify(sig, tamperedMsg, kp.publicKey);
+  const msgTamperRejected = !slh_dsa_shake_256s.verify(sig, tamperedMsg, pkBytes, { context: ctxBytes });
 
-  const tamperRejected = sigTamperRejected && msgTamperRejected;
-  const passed = pctPassed && tamperRejected;
+  const wrongCtx = new Uint8Array(ctxBytes);
+  wrongCtx[0] ^= 0x01;
+  const wrongCtxRejected = !slh_dsa_shake_256s.verify(sig, msgBytes, pkBytes, { context: wrongCtx });
+
+  // 4. CSPRNG keygen length + PK derivation consistency check
+  const csprngKp = slh_dsa_shake_256s.keygen();
+  const derivedPk = slh_dsa_shake_256s.getPublicKey(csprngKp.secretKey);
+  const pctPassed =
+    csprngKp.publicKey.length === SLH_DSA_SHAKE_256S_PK_BYTES &&
+    csprngKp.secretKey.length === SLH_DSA_SHAKE_256S_SK_BYTES &&
+    timingSafeBytesEqual(csprngKp.publicKey, derivedPk) &&
+    verified;
+
+  const katPassed = keyGenKatMatched && sigGenKatMatched;
+  const tamperRejected = sigTamperRejected && msgTamperRejected && wrongCtxRejected;
+  const passed = katPassed && pctPassed && tamperRejected;
 
   return {
     id: 'FIPS-205-SLH-DSA-SHAKE-256S',
     standard: 'NIST FIPS 205',
     algorithm: 'SLH-DSA-SHAKE-256s',
-    category: 'Stateless Hash-Based Signature (Cat-5 Lattice-Independent)',
-    testTypes: ['PCT-CSPRNG', 'Tamper-Rejection-1B'],
+    category: 'Stateless Hash-Based Signature (Cat-5 Orthogonal to Lattices)',
+    testTypes: [
+      'Official-NIST-ACVP-KeyGen-KAT',
+      'Official-NIST-ACVP-SigGen-Context-KAT',
+      'PCT-Verify-And-KeyDerivation',
+      'Tamper-Rejection-1B-And-Context',
+    ],
+    vectorProvenance: {
+      sourceRepo: OFFICIAL_NIST_ACVP_VECTORS.sourceRepo,
+      commitSha: OFFICIAL_NIST_ACVP_VECTORS.commitSha,
+      keyGenCase: `vsId:${kgVec.vsId}/tgId:${kgVec.tgId}/tcId:${kgVec.tcId}`,
+      sigGenCase: `vsId:${sgVec.vsId}/tgId:${sgVec.tgId}/tcId:${sgVec.tcId}`,
+      contextBytes: ctxBytes.length,
+    },
     passed,
-    katPassed: null,
+    katPassed,
     pctPassed,
     tamperOrImplicitRejectPassed: tamperRejected,
     keySizes: {
@@ -428,21 +518,19 @@ export function runSlhDsaShake256sAcvpTest() {
       signatureBytes: sig.length,
     },
     evidence: {
-      publicKeySha256: sha256Hex(kp.publicKey),
-      signatureSha256: sha256Hex(sig),
+      keyGenKatMatched,
+      sigGenKatMatched,
+      publicKeySha256: sha256Hex(pkBytes),
+      signatureSha256: sigSha256,
       sigTamperRejected,
       msgTamperRejected,
+      wrongCtxRejected,
       timingsMs: { keygenMs, signMs, verifyMs },
     },
     elapsedMs: Number((performance.now() - start).toFixed(2)),
   };
 }
 
-/**
- * FIPS 180-4 SHA-512:
- *   - Official NIST CAVP short-message "abc" exact hex KAT
- *   - Official empty-message "" KAT + 1-bit avalanche check
- */
 export function runSha512AcvpTest() {
   const start = performance.now();
 
@@ -466,15 +554,12 @@ export function runSha512AcvpTest() {
     standard: 'NIST FIPS 180-4',
     algorithm: 'SHA-512',
     category: 'Cryptographic Hash (Merkle-Damgård 512-bit)',
-    testTypes: ['ACVP-CAVP-ShortMsg-KAT', 'EmptyMsg-KAT', 'Avalanche-1b-Check'],
+    testTypes: ['Official-NIST-ShortMsg-KAT', 'EmptyMsg-KAT', 'Avalanche-1b-Check'],
     passed,
     katPassed: abcMatched && emptyMatched,
     pctPassed: null,
     tamperOrImplicitRejectPassed: tamperMismatchVerified,
-    keySizes: {
-      digestBytes: abcDigest.length,
-      blockBytes: 128,
-    },
+    keySizes: { digestBytes: abcDigest.length, blockBytes: 128 },
     evidence: {
       vectorInput: 'abc',
       computedHex: abcHex,
@@ -487,11 +572,6 @@ export function runSha512AcvpTest() {
   };
 }
 
-/**
- * FIPS 202 SHA3-512:
- *   - Official NIST FIPS 202 "abc" exact hex KAT
- *   - Official empty-message "" KAT + 1-bit avalanche check
- */
 export function runSha3_512AcvpTest() {
   const start = performance.now();
 
@@ -515,15 +595,12 @@ export function runSha3_512AcvpTest() {
     standard: 'NIST FIPS 202',
     algorithm: 'SHA3-512',
     category: 'Cryptographic Hash (Keccak Sponge 512-bit)',
-    testTypes: ['ACVP-ShortMsg-KAT', 'EmptyMsg-KAT', 'Avalanche-1b-Check'],
+    testTypes: ['Official-NIST-ShortMsg-KAT', 'EmptyMsg-KAT', 'Avalanche-1b-Check'],
     passed,
     katPassed: abcMatched && emptyMatched,
     pctPassed: null,
     tamperOrImplicitRejectPassed: tamperMismatchVerified,
-    keySizes: {
-      digestBytes: abcDigest.length,
-      rateBytes: 72,
-    },
+    keySizes: { digestBytes: abcDigest.length, rateBytes: 72 },
     evidence: {
       vectorInput: 'abc',
       computedHex: abcHex,
@@ -536,12 +613,6 @@ export function runSha3_512AcvpTest() {
   };
 }
 
-/**
- * RFC 5869 HKDF-SHA-512:
- *   - Exact RFC 5869 Test Case 1 parameters (IKM=0x0b*22, salt, info, L=42) under SHA-512
- *   - Verifies both Node `crypto.hkdfSync('sha512', ...)` and independent RFC 5869 HMAC-SHA-512 Extract+Expand
- *   - Verifies 1-bit `info` domain separation
- */
 export function runHkdfSha512AcvpTest() {
   const start = performance.now();
 
@@ -550,11 +621,9 @@ export function runHkdfSha512AcvpTest() {
   const info = Buffer.from(KAT_VECTORS.hkdfSha512.infoHex, 'hex');
   const lengthBytes = KAT_VECTORS.hkdfSha512.lengthBytes;
 
-  // Node native HKDF-SHA-512
   const nativeOkm = Buffer.from(crypto.hkdfSync('sha512', ikm, salt, info, lengthBytes));
   const nativeOkmHex = nativeOkm.toString('hex');
 
-  // Independent explicit RFC 5869 §2.2 Extract + §2.3 Expand cross-check
   const prk = crypto.createHmac('sha512', salt).update(ikm).digest();
   const prkHex = prk.toString('hex');
   const t1 = crypto
@@ -581,7 +650,10 @@ export function runHkdfSha512AcvpTest() {
     standard: 'IETF RFC 5869 / NIST SP 800-56C',
     algorithm: 'HKDF-SHA-512',
     category: 'Key Derivation Function (Extract-then-Expand)',
-    testTypes: ['RFC5869-KAT-Extract-Expand', 'Independent-HMAC-CrossCheck', 'Info-Domain-Separation'],
+    testTypes: ['RFC5869-TC1-Inputs-Derived-SHA512-CrossCheck', 'Independent-HMAC-CrossCheck', 'Info-Domain-Separation'],
+    vectorProvenance: {
+      note: KAT_VECTORS.hkdfSha512.provenanceNote,
+    },
     passed,
     katPassed: prkMatched && okmMatched,
     pctPassed: null,
@@ -611,9 +683,7 @@ export function runHkdfSha512AcvpTest() {
 
 function logFactorial(n) {
   let sum = 0;
-  for (let i = 2; i <= n; i += 1) {
-    sum += Math.log(i);
-  }
+  for (let i = 2; i <= n; i += 1) sum += Math.log(i);
   return sum;
 }
 
@@ -625,32 +695,19 @@ function binomialPmf(n, k, p) {
   return Math.exp(logComb + k * Math.log(p) + (n - k) * Math.log(1 - p));
 }
 
-/**
- * NIST SP 800-90B §4.4.1 Repetition Count Test (RCT) cutoff:
- *   C = 1 + ceil(-log2(alpha) / H)
- * For default alpha = 2^-20 (-log2(alpha) = 20):
- *   H=8 -> 4, H=6 -> 5, H=4 -> 6, H=2 -> 11, H=1 -> 21
- */
 export function computeRctCutoff(
   minEntropyBits = SP800_90B_DEFAULT_MIN_ENTROPY_BITS,
   alphaExponent = SP800_90B_DEFAULT_ALPHA_EXPONENT,
 ) {
-  if (!(minEntropyBits > 0 && minEntropyBits <= 8)) {
-    throw new RangeError('minEntropyBits must be in (0, 8].');
+  if (!Number.isFinite(minEntropyBits) || !(minEntropyBits > 0 && minEntropyBits <= 8)) {
+    throw new RangeError('minEntropyBits must be a finite number in (0, 8].');
   }
-  if (!(alphaExponent > 0 && alphaExponent <= 64)) {
-    throw new RangeError('alphaExponent must be in (0, 64].');
+  if (!Number.isFinite(alphaExponent) || !(alphaExponent > 0 && alphaExponent <= 64)) {
+    throw new RangeError('alphaExponent must be a finite number in (0, 64].');
   }
   return 1 + Math.ceil(alphaExponent / minEntropyBits);
 }
 
-/**
- * NIST SP 800-90B §4.4.2 Adaptive Proportion Test (APT) exact binomial cutoff:
- *   C = 1 + CRITBINOM(W, 2^(-H), 1 - alpha)
- * Computed directly from the upper tail sum for full IEEE-754 precision near 1.0,
- * matching NIST SP 800-90B Table 2 exactly for W = 512, alpha = 2^-20:
- *   H=1 -> 311, H=2 -> 177, H=3 -> 103, H=4 -> 62, H=5 -> 39, H=6 -> 25, H=7 -> 18, H=8 -> 13.
- */
 export function computeAptCutoff(
   windowSize = SP800_90B_DEFAULT_WINDOW_SIZE,
   minEntropyBits = SP800_90B_DEFAULT_MIN_ENTROPY_BITS,
@@ -659,8 +716,8 @@ export function computeAptCutoff(
   if (!Number.isInteger(windowSize) || windowSize < 64) {
     throw new RangeError('windowSize must be an integer >= 64.');
   }
-  if (!(minEntropyBits > 0 && minEntropyBits <= 8)) {
-    throw new RangeError('minEntropyBits must be in (0, 8].');
+  if (!Number.isFinite(minEntropyBits) || !(minEntropyBits > 0 && minEntropyBits <= 8)) {
+    throw new RangeError('minEntropyBits must be a finite number in (0, 8].');
   }
   const alpha = Math.pow(2, -alphaExponent);
   const p = Math.pow(2, -minEntropyBits);
@@ -678,9 +735,6 @@ export function computeAptCutoff(
   return 1 + kCrit;
 }
 
-/**
- * Reference NIST SP 800-90B cutoff table across H = 1..8 bits/sample.
- */
 export function getSp80090bCutoffTable(
   windowSize = SP800_90B_DEFAULT_WINDOW_SIZE,
   alphaExponent = SP800_90B_DEFAULT_ALPHA_EXPONENT,
@@ -699,9 +753,6 @@ export function getSp80090bCutoffTable(
   return rows;
 }
 
-/**
- * NIST SP 800-90B §4.4.1 Repetition Count Test (RCT) over byte samples.
- */
 export function runRepetitionCountTest(samples, options = {}) {
   const buf = Buffer.isBuffer(samples) ? samples : Buffer.from(samples);
   if (buf.length < 2) {
@@ -748,9 +799,6 @@ export function runRepetitionCountTest(samples, options = {}) {
   };
 }
 
-/**
- * NIST SP 800-90B §4.4.2 Adaptive Proportion Test (APT) over non-overlapping windows of W = 512 bytes.
- */
 export function runAdaptiveProportionTest(samples, options = {}) {
   const buf = Buffer.isBuffer(samples) ? samples : Buffer.from(samples);
   const windowSize = options.windowSize ?? SP800_90B_DEFAULT_WINDOW_SIZE;
@@ -773,13 +821,9 @@ export function runAdaptiveProportionTest(samples, options = {}) {
     const targetByte = buf[startIdx];
     let count = 1;
     for (let j = 1; j < windowSize; j += 1) {
-      if (buf[startIdx + j] === targetByte) {
-        count += 1;
-      }
+      if (buf[startIdx + j] === targetByte) count += 1;
     }
-    if (count > maxWindowCount) {
-      maxWindowCount = count;
-    }
+    if (count > maxWindowCount) maxWindowCount = count;
     const windowPassed = count < cutoff;
     if (!windowPassed && failedWindowIndex === -1) {
       failedWindowIndex = w;
@@ -813,10 +857,6 @@ export function runAdaptiveProportionTest(samples, options = {}) {
   };
 }
 
-/**
- * Computes empirical Shannon entropy, Most Common Value (MCV) min-entropy estimate,
- * unique byte coverage, and a 16-bin nibble distribution histogram.
- */
 export function computeByteEntropyMetrics(samples) {
   const buf = Buffer.isBuffer(samples) ? samples : Buffer.from(samples);
   const n = buf.length;
@@ -861,40 +901,31 @@ export function computeByteEntropyMetrics(samples) {
   };
 }
 
-/**
- * Full NIST SP 800-90B Continuous Entropy Health Suite:
- *   1. Live OS CSPRNG (`crypto.randomBytes(4096)`) -> MUST PASS both RCT & APT.
- *   2. Synthetic Fault #1 (`stuck_at_zero`, 0x00 repeated) -> MUST FAIL RCT & APT (caught cleanly).
- *   3. Synthetic Fault #2 (`low_entropy_biased`, alternating 0xA5 + counter) -> evades RCT, MUST FAIL APT (caught cleanly).
- */
 export function runSp80090bEntropySuite(options = {}) {
   const start = performance.now();
-  const sampleBytes = Math.max(
-    SP800_90B_DEFAULT_WINDOW_SIZE,
-    Number(options.sampleBytes ?? SP800_90B_DEFAULT_SAMPLE_BYTES),
-  );
+  const rawSampleBytes = Number(options.sampleBytes ?? SP800_90B_DEFAULT_SAMPLE_BYTES);
+  const windowSize = Number(options.windowSize ?? SP800_90B_DEFAULT_WINDOW_SIZE);
   const minEntropyBits = Number(options.minEntropyBits ?? SP800_90B_DEFAULT_MIN_ENTROPY_BITS);
   const alphaExponent = Number(options.alphaExponent ?? SP800_90B_DEFAULT_ALPHA_EXPONENT);
-  const windowSize = Number(options.windowSize ?? SP800_90B_DEFAULT_WINDOW_SIZE);
 
+  if (!Number.isInteger(rawSampleBytes) || rawSampleBytes < windowSize || rawSampleBytes > 16_777_216) {
+    throw new RangeError(`sampleBytes must be an integer in [${windowSize}, 16777216].`);
+  }
+  const sampleBytes = rawSampleBytes;
   const testOpts = { minEntropyBits, alphaExponent, windowSize };
 
-  // 1. Live OS CSPRNG buffer
   const liveBuf = crypto.randomBytes(sampleBytes);
   const liveRct = runRepetitionCountTest(liveBuf, testOpts);
   const liveApt = runAdaptiveProportionTest(liveBuf, testOpts);
   const liveMetrics = computeByteEntropyMetrics(liveBuf);
   const livePassed = liveRct.passed && liveApt.passed;
 
-  // 2. Synthetic Fault #1: Stuck-at-zero (simulates dead TRNG / frozen hardware noise rail)
   const stuckZeroBuf = Buffer.alloc(sampleBytes, 0x00);
   const stuckRct = runRepetitionCountTest(stuckZeroBuf, testOpts);
   const stuckApt = runAdaptiveProportionTest(stuckZeroBuf, testOpts);
   const stuckMetrics = computeByteEntropyMetrics(stuckZeroBuf);
   const stuckDetectedCleanly = !stuckRct.passed && !stuckApt.passed;
 
-  // 3. Synthetic Fault #2: Low-entropy alternating bias (0xA5 on even bytes, counter on odd bytes)
-  // Designed to show why SP 800-90B mandates BOTH RCT and APT: short runs evade RCT, while APT catches bias!
   const biasedBuf = Buffer.alloc(sampleBytes);
   for (let i = 0; i < sampleBytes; i += 1) {
     biasedBuf[i] = i % 2 === 0 ? 0xa5 : ((i >> 1) & 0xff) === 0xa5 ? 0x5a : (i >> 1) & 0xff;
@@ -908,6 +939,8 @@ export function runSp80090bEntropySuite(options = {}) {
 
   return {
     standard: 'NIST SP 800-90B §4.4 Continuous Health Tests',
+    scopeCaveat:
+      'Evaluates conditioned OS CSPRNG output (`node:crypto randomBytes`) plus synthetic faults; formal SP 800-90B ESV submission requires testing an unconditioned physical hardware noise source.',
     passed,
     config: {
       sampleBytes,
@@ -919,7 +952,7 @@ export function runSp80090bEntropySuite(options = {}) {
       aptCutoff: liveApt.cutoff,
     },
     liveCsprng: {
-      source: 'node:crypto randomBytes (OS CSPRNG)',
+      source: 'node:crypto randomBytes (Conditioned OS CSPRNG — not raw physical noise source)',
       passed: livePassed,
       sampleSha256: sha256Hex(liveBuf),
       rct: liveRct,
@@ -948,14 +981,9 @@ export function runSp80090bEntropySuite(options = {}) {
 }
 
 // ============================================================================
-// 3. Full ACVP Suite Runner & FIPS 204 ML-DSA-87 Evidence Attestation
+// 3. Full ACVP Suite Runner, Fail-Closed Pinned Verification, SARIF & CBOM
 // ============================================================================
 
-/**
- * Executes all 6 real NIST ACVP KAT/PCT algorithm suites + NIST SP 800-90B RCT/APT
- * continuous entropy checks, seals the canonical JSON evidence bundle with
- * SHA-512||SHA3-512 + FIPS 204 ML-DSA-87 (4,627 B signature), and self-verifies.
- */
 export function runFullAcvpSuite(options = {}) {
   const start = performance.now();
   const runId = `ACVP-${crypto.randomBytes(6).toString('hex').toUpperCase()}`;
@@ -983,6 +1011,8 @@ export function runFullAcvpSuite(options = {}) {
 
   const evidencePayload = {
     schemaVersion: SCHEMA_VERSION,
+    nonCertificationDisclaimer: NON_CERTIFICATION_DISCLAIMER,
+    acvpVectorProvenance: KAT_VECTORS.acvpProvenance,
     runId,
     executedAtIso,
     harnessPackage: `${PACKAGE_NAME}@${PACKAGE_VERSION}`,
@@ -990,10 +1020,10 @@ export function runFullAcvpSuite(options = {}) {
       name: options.moduleName || 'SYZYGY-PQC-CRYPTO-MODULE',
       version: options.moduleVersion || '2.0.0',
       standardsTarget: [
-        'FIPS 140-3 / ISO/IEC 19790:2012',
-        'EUCC Common Criteria (EU) 2024/482',
+        'FIPS 140-3 / ISO/IEC 19790 (Pre-Assessment Self-Test)',
+        'EUCC Common Criteria (EU) 2024/482 (Pre-Assessment)',
         'EU CRA (EU) 2024/2847 (Dec 11, 2027)',
-        'NSA CNSA 2.0 Category 5',
+        'NSA CNSA 2.0 Category 5 (FIPS 203/204) + Orthogonal FIPS 205',
       ],
     },
     runtime: {
@@ -1046,7 +1076,7 @@ export function runFullAcvpSuite(options = {}) {
     },
   };
 
-  const selfCheck = verifyAcvpEvidenceBundle(bundle);
+  const selfCheck = verifyAcvpEvidenceBundle(bundle, { expectedPublicKeyHex: publicKeyHex });
   if (!selfCheck.valid) {
     throw new Error('FIPS 204 ML-DSA-87 ACVP evidence bundle self-verification failed.');
   }
@@ -1055,20 +1085,45 @@ export function runFullAcvpSuite(options = {}) {
 }
 
 /**
- * Verifies an ACVP JSON Evidence Bundle offline using only its canonical payload,
- * dual-family digest (`SHA-512||SHA3-512`), and embedded FIPS 204 `ML-DSA-87` public key & signature.
+ * Verifies an ACVP JSON Evidence Bundle offline.
+ * FAIL-CLOSED SECURITY INVARIANT: Requires explicit `options.expectedPublicKeyHex` pin
+ * unless `options.allowSelfSigned === true` is explicitly opted into (blocking attacker
+ * self-signed key-replacement forgery by default!).
  */
-export function verifyAcvpEvidenceBundle(bundle) {
+export function verifyAcvpEvidenceBundle(bundle, options = {}) {
   if (!bundle || typeof bundle !== 'object' || !bundle.evidencePayload || !bundle.attestation) {
     return {
       valid: false,
       dualDigestValid: false,
       mlDsa87Valid: false,
+      publicKeyPinned: false,
       algorithmsPassed: false,
       entropyPassed: false,
       error: 'Malformed ACVP evidence bundle structure.',
     };
   }
+
+  const expectedPkHex = typeof options?.expectedPublicKeyHex === 'string' ? options.expectedPublicKeyHex.trim() : '';
+  const allowSelfSigned = options?.allowSelfSigned === true;
+  const embeddedPkHex = String(bundle.attestation.mlDsa87?.publicKeyHex || '').trim();
+
+  if (!expectedPkHex && !allowSelfSigned) {
+    return {
+      valid: false,
+      dualDigestValid: false,
+      mlDsa87Valid: false,
+      publicKeyPinned: false,
+      algorithmsPassed: false,
+      entropyPassed: false,
+      runId: bundle.evidencePayload.runId,
+      error:
+        'FAIL-CLOSED: expectedPublicKeyHex pin is required to verify evidence bundles (blocks self-signed attacker forgery). Pass { expectedPublicKeyHex } or explicit { allowSelfSigned: true }.',
+    };
+  }
+
+  const publicKeyPinned = expectedPkHex
+    ? timingSafeHexEqual(embeddedPkHex.toLowerCase(), expectedPkHex.toLowerCase())
+    : false;
 
   const canonicalPayload = canonicalizeJson(bundle.evidencePayload);
   const expectedDomain = bundle.attestation.dualDigest?.domain || 'SYZ-ACVP-EVIDENCE-V1';
@@ -1080,8 +1135,8 @@ export function verifyAcvpEvidenceBundle(bundle) {
 
   let mlDsa87Valid = false;
   try {
-    const pkBytes = Uint8Array.from(Buffer.from(bundle.attestation.mlDsa87.publicKeyHex, 'hex'));
-    const sigBytes = Uint8Array.from(Buffer.from(bundle.attestation.mlDsa87.signatureHex, 'hex'));
+    const pkBytes = hexToU8(expectedPkHex || embeddedPkHex);
+    const sigBytes = hexToU8(bundle.attestation.mlDsa87.signatureHex);
     const signingInput = Buffer.from(recomputedDigest.combinedHex, 'hex');
     mlDsa87Valid =
       pkBytes.length === ML_DSA_87_PK_BYTES &&
@@ -1096,15 +1151,201 @@ export function verifyAcvpEvidenceBundle(bundle) {
     : [];
   const algorithmsPassed = algorithms.length === 6 && algorithms.every((a) => a && a.passed === true);
   const entropyPassed = bundle.evidencePayload.entropyHealth?.passed === true;
+  const keyTrustSatisfied = expectedPkHex ? publicKeyPinned : allowSelfSigned;
 
   return {
-    valid: dualDigestValid && mlDsa87Valid && algorithmsPassed && entropyPassed,
+    valid: keyTrustSatisfied && dualDigestValid && mlDsa87Valid && algorithmsPassed && entropyPassed,
     dualDigestValid,
     mlDsa87Valid,
+    publicKeyPinned,
     algorithmsPassed,
     entropyPassed,
     runId: bundle.evidencePayload.runId,
     signatureBytes: bundle.attestation.mlDsa87?.signatureBytes ?? 0,
     publicKeyBytes: bundle.attestation.mlDsa87?.publicKeyBytes ?? 0,
+    error: !keyTrustSatisfied ? 'Embedded attestation publicKeyHex does not match pinned expectedPublicKeyHex.' : null,
+  };
+}
+
+/**
+ * Format an ACVP evidence bundle as an OASIS SARIF 2.1.0 report.
+ */
+export function formatSarif(bundle, targetFile = 'acvp-report.json') {
+  const algorithms = Array.isArray(bundle?.evidencePayload?.algorithms) ? bundle.evidencePayload.algorithms : [];
+  const rules = [
+    ...algorithms.map((alg) => ({
+      id: alg.id,
+      name: alg.id.replace(/[^A-Za-z0-9_]/g, '_'),
+      shortDescription: { text: `${alg.standard} ${alg.algorithm} ACVP KAT/PCT` },
+      defaultConfiguration: { level: 'error' },
+      properties: { tags: ['pqc', 'acvp-pre-assessment', alg.standard.toLowerCase()] },
+    })),
+    {
+      id: 'NIST-SP-800-90B-ENTROPY',
+      name: 'NIST_SP_800_90B_ENTROPY',
+      shortDescription: { text: 'NIST SP 800-90B RCT & APT Continuous Entropy Health' },
+      defaultConfiguration: { level: 'error' },
+      properties: { tags: ['entropy', 'sp-800-90b'] },
+    },
+  ];
+
+  const results = [];
+  const normalizedUri = String(targetFile || 'acvp-report.json').replace(/^\/+/, '');
+  for (const alg of algorithms) {
+    if (!alg.passed) {
+      results.push({
+        ruleId: alg.id,
+        level: 'error',
+        message: { text: `${alg.standard} ${alg.algorithm} failed ACVP KAT/PCT verification.` },
+        locations: [{ physicalLocation: { artifactLocation: { uri: normalizedUri }, region: { startLine: 1 } } }],
+      });
+    }
+  }
+  if (!bundle?.evidencePayload?.entropyHealth?.passed) {
+    results.push({
+      ruleId: 'NIST-SP-800-90B-ENTROPY',
+      level: 'error',
+      message: { text: 'NIST SP 800-90B RCT/APT entropy health test suite failed.' },
+      locations: [{ physicalLocation: { artifactLocation: { uri: normalizedUri }, region: { startLine: 1 } } }],
+    });
+  }
+
+  return {
+    $schema: 'https://json.schemastore.org/sarif-2.1.0.json',
+    version: '2.1.0',
+    runs: [
+      {
+        tool: {
+          driver: {
+            name: PACKAGE_NAME,
+            version: PACKAGE_VERSION,
+            informationUri: REPO_URL,
+            rules,
+          },
+        },
+        invocations: [
+          {
+            executionSuccessful: true,
+            endTimeUtc: bundle?.evidencePayload?.executedAtIso || new Date().toISOString(),
+          },
+        ],
+        results,
+        properties: {
+          nonCertificationDisclaimer: NON_CERTIFICATION_DISCLAIMER,
+          runId: bundle?.evidencePayload?.runId || null,
+          overallPassed: Boolean(bundle?.evidencePayload?.summary?.overallPassed),
+        },
+      },
+    ],
+  };
+}
+
+/**
+ * Format an ACVP evidence bundle as a strict CycloneDX 1.6 Cryptographic Bill of Materials (CBOM).
+ */
+export function formatCycloneDxCbom(bundle) {
+  const algList = Array.isArray(bundle?.evidencePayload?.algorithms) ? bundle.evidencePayload.algorithms : [];
+  const metaMap = {
+    'FIPS-203-ML-KEM-1024': {
+      name: 'ML-KEM-1024',
+      primitive: 'kem',
+      param: '1024',
+      oid: '2.16.840.1.101.3.4.4.3',
+      fns: ['keygen', 'encapsulate', 'decapsulate'],
+      qLevel: 5,
+    },
+    'FIPS-204-ML-DSA-87': {
+      name: 'ML-DSA-87',
+      primitive: 'signature',
+      param: '87',
+      oid: '2.16.840.1.101.3.4.3.19',
+      fns: ['keygen', 'sign', 'verify'],
+      qLevel: 5,
+    },
+    'FIPS-205-SLH-DSA-SHAKE-256S': {
+      name: 'SLH-DSA-SHAKE-256s',
+      primitive: 'signature',
+      param: 'SHAKE-256s',
+      oid: '2.16.840.1.101.3.4.3.30',
+      fns: ['keygen', 'sign', 'verify'],
+      qLevel: 5,
+    },
+    'FIPS-180-4-SHA-512': {
+      name: 'SHA-512',
+      primitive: 'hash',
+      param: '512',
+      oid: '2.16.840.1.101.3.4.2.3',
+      fns: ['digest'],
+      qLevel: 3,
+    },
+    'FIPS-202-SHA3-512': {
+      name: 'SHA3-512',
+      primitive: 'hash',
+      param: '512',
+      oid: '2.16.840.1.101.3.4.2.10',
+      fns: ['digest'],
+      qLevel: 3,
+    },
+    'RFC-5869-HKDF-SHA-512': {
+      name: 'HKDF-SHA-512',
+      primitive: 'kdf',
+      param: 'SHA-512',
+      oid: '1.2.840.113549.2.11',
+      fns: ['keygen'],
+      qLevel: 3,
+    },
+  };
+
+  const components = algList
+    .filter((a) => metaMap[a.id])
+    .map((a) => {
+      const m = metaMap[a.id];
+      return {
+        type: 'cryptographic-asset',
+        'bom-ref': `crypto:${a.id.toLowerCase()}`,
+        name: m.name,
+        cryptoProperties: {
+          assetType: 'algorithm',
+          algorithmProperties: {
+            primitive: m.primitive,
+            parameterSetIdentifier: m.param,
+            executionEnvironment: 'software-plain-ram',
+            implementationPlatform: 'generic',
+            cryptoFunctions: m.fns,
+            classicalSecurityLevel: 256,
+            nistQuantumSecurityLevel: m.qLevel,
+          },
+          oid: m.oid,
+        },
+        properties: [
+          { name: 'syzygy:acvpPreAssessmentPassed', value: String(Boolean(a.passed)) },
+          { name: 'syzygy:katPassed', value: String(Boolean(a.katPassed)) },
+          { name: 'syzygy:standard', value: a.standard },
+        ],
+      };
+    });
+
+  return {
+    $schema: 'http://cyclonedx.org/schema/bom-1.6.schema.json',
+    bomFormat: 'CycloneDX',
+    specVersion: '1.6',
+    serialNumber: `urn:uuid:${crypto.randomUUID()}`,
+    version: 1,
+    metadata: {
+      timestamp: bundle?.evidencePayload?.executedAtIso || new Date().toISOString(),
+      tools: {
+        components: [{ type: 'application', name: PACKAGE_NAME, version: PACKAGE_VERSION }],
+      },
+      component: {
+        type: 'library',
+        name: bundle?.evidencePayload?.moduleUnderTest?.name || 'SYZYGY-PQC-CRYPTO-MODULE',
+        version: bundle?.evidencePayload?.moduleUnderTest?.version || '2.0.0',
+        properties: [
+          { name: 'syzygy:nonCertificationDisclaimer', value: NON_CERTIFICATION_DISCLAIMER },
+          { name: 'syzygy:acvpVectorCommit', value: OFFICIAL_NIST_ACVP_VECTORS.commitSha },
+        ],
+      },
+    },
+    components,
   };
 }

@@ -1,0 +1,113 @@
+name: 'Syzygy FIPS ACVP Pre-Assessment & SP 800-90B Harness'
+description: 'Independent Apache-2.0 pre-assessment harness running official pinned NIST ACVP-Server FIPS 203/204/205 KAT/PCT vectors, SP 800-90B RCT/APT, ML-DSA-87 attestation, SARIF 2.1.0, and CycloneDX 1.6 CBOM.'
+author: 'Syzygy Holdings B.V.'
+branding:
+  icon: 'lock'
+  color: 'blue'
+
+inputs:
+  command:
+    description: 'Harness command to execute: selftest | run | entropy-check'
+    required: false
+    default: 'run'
+  module-name:
+    description: 'Cryptographic module name recorded in the evidence bundle'
+    required: false
+    default: 'SYZYGY-PQC-CRYPTO-MODULE'
+  module-version:
+    description: 'Cryptographic module version recorded in the evidence bundle'
+    required: false
+    default: '2.0.0'
+  bundle-output:
+    description: 'Output file path for ML-DSA-87 signed ACVP evidence JSON'
+    required: false
+    default: 'syzygy-fips-acvp-report.json'
+  sarif-output:
+    description: 'Output file path for OASIS SARIF 2.1.0 report'
+    required: false
+    default: 'syzygy-fips-acvp.sarif'
+  cbom-output:
+    description: 'Output file path for CycloneDX 1.6 CBOM'
+    required: false
+    default: 'syzygy-fips-acvp.cdx.json'
+
+outputs:
+  passed:
+    description: 'Whether all ACVP KAT/PCT and SP 800-90B checks passed ("true" or "false")'
+    value: ${{ steps.acvp_harness.outputs.passed }}
+  bundle-path:
+    description: 'Path to the signed ACVP JSON evidence bundle'
+    value: ${{ steps.acvp_harness.outputs.bundle_path }}
+  sarif-path:
+    description: 'Path to the OASIS SARIF 2.1.0 report'
+    value: ${{ steps.acvp_harness.outputs.sarif_path }}
+  cbom-path:
+    description: 'Path to the CycloneDX 1.6 CBOM'
+    value: ${{ steps.acvp_harness.outputs.cbom_path }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Run Syzygy Independent FIPS ACVP Pre-Assessment Harness
+      id: acvp_harness
+      shell: bash
+      env:
+        INPUT_COMMAND: ${{ inputs.command }}
+        INPUT_MODULE_NAME: ${{ inputs.module-name }}
+        INPUT_MODULE_VERSION: ${{ inputs.module-version }}
+        INPUT_BUNDLE: ${{ inputs.bundle-output }}
+        INPUT_SARIF: ${{ inputs.sarif-output }}
+        INPUT_CBOM: ${{ inputs.cbom-output }}
+        ACTION_DIR: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        CLI_BIN="$ACTION_DIR/dist/action-cli.mjs"
+        if [ ! -f "$CLI_BIN" ]; then
+          CLI_BIN="$ACTION_DIR/bin/fips-acvp-harness.mjs"
+        fi
+
+        RUN_EXIT=0
+        if [ "$INPUT_COMMAND" = "entropy-check" ]; then
+          node "$CLI_BIN" entropy-check --quiet --json > "$INPUT_BUNDLE" || RUN_EXIT=$?
+        else
+          node "$CLI_BIN" run --quiet \
+            --module-name="$INPUT_MODULE_NAME" \
+            --module-version="$INPUT_MODULE_VERSION" \
+            --out="$INPUT_BUNDLE" \
+            --sarif-out="$INPUT_SARIF" \
+            --cbom-out="$INPUT_CBOM" || RUN_EXIT=$?
+        fi
+
+        PASSED="false"
+        if [ "$RUN_EXIT" -eq 0 ]; then
+          PASSED="true"
+        fi
+        if [ -n "${GITHUB_OUTPUT:-}" ]; then
+          {
+            echo "passed=$PASSED"
+            echo "bundle_path=$([ -f "$INPUT_BUNDLE" ] && echo "$INPUT_BUNDLE" || echo "")"
+            echo "sarif_path=$([ -f "$INPUT_SARIF" ] && echo "$INPUT_SARIF" || echo "")"
+            echo "cbom_path=$([ -f "$INPUT_CBOM" ] && echo "$INPUT_CBOM" || echo "")"
+          } >> "$GITHUB_OUTPUT"
+        fi
+
+        if [ "$RUN_EXIT" -ne 0 ]; then
+          echo "FIPS ACVP pre-assessment harness failed with exit code $RUN_EXIT."
+          exit "$RUN_EXIT"
+        fi
+
+    - name: Write SYZYGY Compliance Summary
+      if: always()
+      shell: bash
+      run: |
+        if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+          {
+            echo "### SYZYGY Compliance Check — \`@syzygy-pqc/fips-acvp-harness@1.1.0\`"
+            echo ""
+            echo "> Independent open-source pre-assessment self-test harness (NOT a NIST CMVP/CAVP certificate)."
+            echo ""
+            echo "| Package | License | Pro / Enterprise Suite | Live Portal |"
+            echo "| :--- | :---: | :--- | :--- |"
+            echo "| \`@syzygy-pqc/fips-acvp-harness\` | Apache-2.0 | CMVP / EUCC Accelerator | [syzygy-pqc.eu](https://syzygy-pqc.eu/?dealroom=commercial&pkg=fips-acvp-harness&cliff=cnsa2-cra-nis2-jan1&sku=syz-pqc-radar-mtc-starter-mo) |"
+          } >> "$GITHUB_STEP_SUMMARY"
+        fi
